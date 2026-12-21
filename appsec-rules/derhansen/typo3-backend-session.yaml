@@ -1,0 +1,23 @@
+# Skips AppSec inspection for TYPO3 backend requests that carry a
+# backend session cookie (be_typo_user).
+#
+# SECURITY NOTE: the cookie is sent by the client and can be forged.
+# Anyone who sends a "be_typo_user" cookie bypasses AppSec for /typo3/.
+# TYPO3 itself still validates the session, but unauthenticated backend
+# endpoints (login, password reset, install.php) are no longer inspected.
+#
+# Must be loaded BEFORE all other inband rules (except base-config) in the
+# AppSec config, so that it runs first in phase 1.
+#
+# The ID 9530001 is a placeholder.
+name: derhansen/typo3-backend-session
+description: "Skip AppSec inspection for TYPO3 backend requests with a backend session cookie"
+seclang_rules:
+  # The path is URL-decoded and normalized first, so that e.g.
+  # /typo3/../index.php or /typo3/%2e%2e/ cannot be used to reach the
+  # frontend with AppSec switched off.
+  - 'SecRule REQUEST_FILENAME "@beginsWith /typo3/" "id:9530001,phase:1,pass,nolog,t:none,t:urlDecodeUni,t:normalizePath,chain"'
+  - 'SecRule &REQUEST_COOKIES:be_typo_user "@gt 0" "ctl:ruleEngine=Off"'
+labels:
+  type: exclusion
+  service: http
