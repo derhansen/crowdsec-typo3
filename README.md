@@ -70,6 +70,38 @@ inband_rules:
 sudo crowdsec -t && sudo systemctl restart crowdsec
 ```
 
+### AppSec rule `derhansen/typo3-form-framework`
+
+File: `appsec-rules/derhansen/typo3-form-framework.yaml`
+
+CRS exclusions for the TYPO3 Form Framework (EXT:form):
+
+1. The fields that EXT:form generates and signs (HMAC) are excluded from all CRS rules.
+   TYPO3 validates the signature of these fields before it uses them.
+   - `tx_form_formframework[<form-identifier>][__state]`
+   - `tx_form_formframework[__trustedProperties]`
+2. All form fields are excluded from the CRS SQL injection rules (tag `attack-sqli`) for POST
+   requests. Free text in form fields often triggers these rules.
+
+**Risk:** a third-party finisher or extension that builds SQL from form values is no longer
+protected by the CRS SQLi rules. All other CRS rules (XSS, RCE, PHP, ...) and the CrowdSec
+virtual patches still apply. Only use this rule if you accept this risk.
+
+Add the rule to your AppSec config, before `crowdsecurity/crs`:
+
+```yaml
+inband_rules:
+  - crowdsecurity/base-config
+  - derhansen/typo3-backend-session
+  - derhansen/typo3-form-framework
+  - crowdsecurity/crs
+  # ...
+```
+
+```bash
+sudo crowdsec -t && sudo systemctl restart crowdsec
+```
+
 ## License
 
 To be defined.

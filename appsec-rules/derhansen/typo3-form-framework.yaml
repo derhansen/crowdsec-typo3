@@ -1,0 +1,37 @@
+# CRS exclusions for the TYPO3 Form Framework (EXT:form).
+#
+# Must be loaded BEFORE crowdsecurity/crs in the AppSec config.
+#
+# The IDs 9530010 and 9530020 are placeholders.
+name: derhansen/typo3-form-framework
+description: "CRS exclusions for the TYPO3 Form Framework (EXT:form)"
+seclang_rules:
+  # 1. Signed fields: excluded from all CRS rules (tag OWASP_CRS).
+  #
+  # EXT:form adds fields to every form that are generated and signed (HMAC)
+  # by TYPO3. TYPO3 validates the signature before it uses the values, so a
+  # tampered value is rejected. Their content (base64-encoded serialized PHP,
+  # JSON) often triggers CRS rules.
+  #   tx_form_formframework[<form-identifier>][__state]
+  #   tx_form_formframework[__trustedProperties]
+  #
+  # (?i) makes the match case-insensitive.
+  - 'SecRule REQUEST_FILENAME "@unconditionalMatch" "id:9530010,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=OWASP_CRS;ARGS:/(?i)^tx_form_formframework\[[^\]]+\]\[__state\]$/,ctl:ruleRemoveTargetByTag=OWASP_CRS;ARGS:/(?i)^tx_form_formframework\[__trustedProperties\]$/"'
+
+  # 2. All form fields: excluded from the CRS SQL injection rules
+  #    (tag attack-sqli) for POST requests.
+  #
+  # Free text in form fields ("select one from ...", quotes, code snippets)
+  # often triggers SQLi rules. The TYPO3 core does not build SQL from form
+  # values (SaveToDatabase finisher uses prepared statements).
+  #
+  # RISK: a third-party finisher or extension that builds SQL from form
+  # values is no longer protected by the CRS SQLi rules. All other CRS rules
+  # (XSS, RCE, PHP, ...) and the CrowdSec virtual patches still apply.
+  #
+  # Matches tx_form_formframework[<form-identifier>][<field>] and nested
+  # fields like tx_form_formframework[<form-identifier>][<field>][].
+  - 'SecRule REQUEST_METHOD "@streq POST" "id:9530020,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=attack-sqli;ARGS:/(?i)^tx_form_formframework\[[^\]]+\]\[/"'
+labels:
+  type: exclusion
+  service: http
