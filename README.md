@@ -1,13 +1,36 @@
 # crowdsec-typo3
 
-CrowdSec rules for TYPO3 CMS websites.
+Rules that reduce false positives when running TYPO3 CMS websites with CrowdSec, the
+CrowdSec AppSec component (WAF) and the OWASP Core Rule Set (CRS).
 
 **Status:** Work in progress.
 
-## Goal
+## What this repository is about
 
-Provide rules that help protect TYPO3 websites with [CrowdSec](https://www.crowdsec.net/),
-and share them with the community (CrowdSec Hub).
+CrowdSec AppSec with the OWASP CRS blocks malicious requests, but regular TYPO3 requests can be
+blocked as well: editors working in the backend, visitors submitting forms, and so on. The
+log-based CrowdSec scenarios can also ban regular users, e.g. editors who click through the
+backend quickly.
+
+This repository provides rules that relax CrowdSec and the CRS for such regular TYPO3 requests,
+as narrowly as possible. It does **not** (yet) contain rules that detect attacks.
+
+The rules are written for the following setup:
+
+- CrowdSec 1.7 or newer
+- Nginx with the CrowdSec Nginx bouncer and AppSec enabled
+- OWASP CRS (`crowdsecurity/appsec-crs`) running inband, i.e. blocking
+
+Every rule relaxes security to some degree. Read the notes of each rule under [Rules](#rules)
+before enabling it.
+
+## Overview
+
+| Rule | Type | Purpose |
+|---|---|---|
+| `derhansen/typo3-backend-session` | AppSec rule | Skip AppSec for TYPO3 backend requests with a backend session cookie |
+| `derhansen/typo3-form-framework` | AppSec rule | CRS exclusions for the TYPO3 Form Framework (EXT:form) |
+| `derhansen/typo3-backend-whitelist` | Parser (whitelist) | Keep log-based scenarios from banning backend users |
 
 ## Installation
 
@@ -16,22 +39,29 @@ configuration directory (alternatively, you can simply copy the files there inst
 
 ```bash
 sudo git clone <repo> /etc/crowdsec-typo3
+
+# AppSec rules
 sudo ln -s /etc/crowdsec-typo3/appsec-rules/derhansen/<rule>.yaml /etc/crowdsec/appsec-rules/
+
+# Parsers (whitelists)
+sudo ln -s /etc/crowdsec-typo3/parsers/s02-enrich/derhansen/<parser>.yaml /etc/crowdsec/parsers/s02-enrich/
 ```
 
-Check that CrowdSec lists the rule as a local item without errors:
+Check that CrowdSec lists the items as local items without errors:
 
 ```bash
 sudo cscli appsec-rules list | grep derhansen
+sudo cscli parsers list | grep derhansen
 ```
 
-Then enable the rule as described in its section under [Rules](#rules).
+AppSec rules must also be enabled in your AppSec config, as described in their section under
+[Rules](#rules). Parsers are active as soon as CrowdSec is restarted.
 
 Things to keep in mind:
 
-- A `git pull` changes your live WAF on the next CrowdSec restart. Always test the
+- A `git pull` changes your live CrowdSec setup on the next CrowdSec restart. Always test the
   configuration before restarting (see [Updating](#updating)).
-- Whoever can write to `/etc/crowdsec-typo3` controls your WAF. Keep it owned by root and run
+- Whoever can write to `/etc/crowdsec-typo3` controls your CrowdSec setup. Keep it owned by root and run
   `git pull` as root.
 - If a file is renamed or removed in the repository, the symlink breaks. Update or remove it manually.
 
@@ -97,6 +127,23 @@ inband_rules:
   - crowdsecurity/crs
   # ...
 ```
+
+```bash
+sudo crowdsec -t && sudo systemctl restart crowdsec
+```
+
+### Parser `derhansen/typo3-backend-whitelist`
+
+File: `parsers/s02-enrich/derhansen/typo3-backend-whitelist.yaml`
+
+Whitelists successful TYPO3 backend requests in HTTP access logs, so that log-based scenarios
+(e.g. `crowdsecurity/http-crawl-non_statics`) do not ban editors who work in the backend.
+
+- Only requests to `/typo3/` with a 2xx or 3xx status are whitelisted. Requests with a 4xx/5xx
+  status (e.g. probing for non-existent files) are still evaluated by all scenarios.
+- Paths containing `..` or an encoded `.` are never whitelisted.
+- Access logs contain no cookies, so this whitelist cannot check for a backend session.
+- It only affects log-based scenarios, not AppSec.
 
 ```bash
 sudo crowdsec -t && sudo systemctl restart crowdsec

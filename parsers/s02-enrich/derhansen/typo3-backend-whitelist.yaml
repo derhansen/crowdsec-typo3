@@ -1,0 +1,24 @@
+# Whitelists successful TYPO3 backend requests in HTTP access logs, so that
+# log-based scenarios (e.g. crowdsecurity/http-crawl-non_statics) do not ban
+# editors who work in the backend.
+#
+# Only requests to /typo3/ with a 2xx or 3xx status are whitelisted.
+# Requests with 4xx/5xx status (e.g. probing for non-existent files) are
+# still evaluated by all scenarios.
+#
+# Paths containing ".." or an encoded "." are never whitelisted, so that
+# e.g. /typo3/../index.php cannot be used to hide frontend requests.
+#
+# Note: access logs contain no cookies, so this whitelist cannot check for
+# a backend session. It only affects log-based scenarios, not AppSec.
+name: derhansen/typo3-backend-whitelist
+description: "Whitelist successful TYPO3 backend requests for log-based HTTP scenarios"
+filter: "evt.Meta.service == 'http' && evt.Meta.log_type == 'http_access-log'"
+whitelist:
+  reason: "TYPO3 backend request"
+  expression:
+    - >-
+      evt.Meta.http_path startsWith '/typo3/' &&
+      (evt.Meta.http_status startsWith '2' || evt.Meta.http_status startsWith '3') &&
+      !(evt.Meta.http_path contains '..') &&
+      !(lower(evt.Meta.http_path) contains '%2e')
